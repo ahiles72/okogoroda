@@ -201,7 +201,15 @@ summary{font-weight:600;cursor:pointer}
 <script>
 const $=s=>document.querySelector(s);
 const sheet=$('#sheet'),modal=$('#modal'),box=$('#box'),about=$('#about'),toastEl=$('#toast');
-const CENTER=[44.9890,41.1230]; // Армавир
+const CENTER=[44.9890,41.1230]; // Армавир по умолчанию
+const CITIES={'Россия':[['Армавир',44.989,41.123],['Краснодар',45.035,38.975],['Ставрополь',45.044,41.969],['Ростов-на-Дону',47.222,39.720],['Москва',55.755,37.617],['Санкт-Петербург',59.939,30.316]],
+ 'Казахстан':[['Алматы',43.238,76.945],['Астана',51.128,71.430]],'Беларусь':[['Минск',53.900,27.567]],'Узбекистан':[['Ташкент',41.311,69.280]],'Армения':[['Ереван',40.179,44.499]],
+ 'Азербайджан':[['Баку',40.409,49.867]],'Кыргызстан':[['Бишкек',42.875,74.590]],'Таджикистан':[['Душанбе',38.560,68.787]],'Грузия':[['Тбилиси',41.716,44.783]],
+ 'Турция':[['Стамбул',41.008,28.978]],'ОАЭ':[['Дубай',25.204,55.270]],'Германия':[['Берлин',52.520,13.405]],'США':[['Нью-Йорк',40.713,-74.006]]};
+const COUNTRY_TZ={'Россия':'Europe/Moscow','Казахстан':'Asia/Almaty','Беларусь':'Europe/Minsk','Узбекистан':'Asia/Tashkent','Армения':'Asia/Yerevan','Азербайджан':'Asia/Baku','Кыргызстан':'Asia/Bishkek','Таджикистан':'Asia/Dushanbe','Грузия':'Asia/Tbilisi','Турция':'Europe/Istanbul','ОАЭ':'Asia/Dubai','Германия':'Europe/Berlin','США':'America/New_York'};
+var TZ=null,LANG='ru';
+try{const s0=JSON.parse(localStorage.getItem('okogoroda_demo')||'null');if(s0&&s0.set){if(s0.set.tz)TZ=s0.set.tz;if(s0.set.lang2)LANG=s0.set.lang2;
+  const c=(CITIES[s0.set.country]||[]).find(x=>x[0]===s0.set.city);if(c){CENTER[0]=c[1];CENTER[1]=c[2]}}}catch(e){}
 const map=L.map('map',{zoomControl:false}).setView(CENTER,15);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 
@@ -244,7 +252,7 @@ modal.onclick=e=>{if(e.target===modal)closeModal()};
 function progress(cb){let p=0;const t=setInterval(()=>{p+=4;const b=$('#bar');if(b)b.style.width=p+'%';if(p>=100){clearInterval(t);cb()}},80)}
 const lbl=t=>L.divIcon({className:'',html:`<div class="lbl">${t}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
 const legend=`<div class="legend"><span><i style="background:#2ecc71"></i>бесплатно</span><span><i style="background:#f39c12"></i>платно</span><span><i style="background:#95a5a6"></i>приватно</span></div>`;
-function nowLocal(){const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+function nowLocal(){try{if(TZ)return new Intl.DateTimeFormat('sv-SE',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()).replace(' ','T')}catch(e){}const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 
 // ---------- режимы ----------
 let mode='route';
@@ -260,7 +268,7 @@ map.on('click',e=>{if(mode==='route')routeClick(e.latlng);else addClick(e.latlng
 // ---------- маршрут ----------
 const HINT0='Впишите адреса или нажмите на карте точку А, затем Б.';
 let A=null,B=null,V=null,mA=null,mB=null,mV=null,routeLine=null,routeCoords=[],found=null,hintText=HINT0,routeTitle='';
-const _n=new Date(),_hh=n=>String(n).padStart(2,'0');
+const _nl=nowLocal(),_n={getHours:()=>+_nl.slice(11,13),getMinutes:()=>+_nl.slice(14,16)},_hh=n=>String(n).padStart(2,'0');
 const form={from:'',via:'',to:'',date:nowLocal().slice(0,10),t1:_hh(Math.max(0,_n.getHours()-1))+':00',t2:_hh(_n.getHours())+':'+_hh(_n.getMinutes()),
   plate:'',model:'',ctype:'Любой',color:'Любой',det:false},picked={};
 function readForm(){
@@ -279,7 +287,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 // ---------- поиск адресов (OpenStreetMap) ----------
 async function geocode(q){
-  const url='https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=ru&countrycodes=ru&viewbox=40.95,45.07,41.28,44.92&bounded=1&q='+encodeURIComponent(q);
+  const url=`https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=${LANG==='ru'?'ru':'en'}&viewbox=${CENTER[1]-0.25},${CENTER[0]+0.15},${CENTER[1]+0.25},${CENTER[0]-0.15}&bounded=1&q=`+encodeURIComponent(q);
   const r=await fetch(url);const j=await r.json();
   return j.map(x=>({name:x.display_name.split(', ').slice(0,3).join(', '),lat:+x.lat,lng:+x.lon}));
 }
@@ -403,7 +411,7 @@ const toMin=t=>{const[a,b]=(t||'00:00').split(':').map(Number);return a*60+b};
 const fmtT=(m,s)=>`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(Math.floor(m%60)).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
 function daysAgo(){const d=new Date(form.date+'T12:00'),n=new Date();n.setHours(12,0,0,0);return Math.round((n-d)/864e5)}
 const DOW=['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
-function periodText(){const d=new Date(form.date+'T12:00');return `${DOW[d.getDay()]}, ${d.toLocaleDateString('ru-RU')} · ${form.t1}–${form.t2}`}
+function periodText(){const d=new Date(form.date+'T12:00');return `${DOW[d.getDay()]}, ${d.toLocaleDateString('ru-RU')} · ${form.t1}–${form.t2}${TZ?' ('+TZ.split('/').pop().replace(/_/g,' ')+')':''}`}
 function hitText(h){return `${h.time} · вид ${h.view} · ${h.plateShown?'номер '+h.plateShown:'номер не виден'} · цвет ${h.color.toLowerCase()} · совпадение ${h.conf}%`}
 function item(c){
   const h=hits.get(c.id),sub=c.expired?'запись за эту дату уже удалена':`${ACC[c.access]}${c.access==='paid'?' · $'+c.price:''} · архив ${c.archive} дн · ★${c.rating}`;
@@ -583,7 +591,7 @@ function openDrawer(){
   $('#drawer').innerHTML=`<div class="dhead" onclick="${u?"go('profile')":"go('login')"}">
       <div class="ava">${u?initials(u.name):'👤'}</div>
       <div class="grow"><b style="font-size:17px">${u?esc(u.name):'Войти'}</b><br>${u?`<span class="chip">Баланс: $${store.balance.toFixed(2)}</span>`:'<small class="muted">Телефон, Google, Apple</small>'}</div><span class="muted">›</span></div>
-    ${[['👤','Профиль','profile'],['🎞','Мои видео','videos'],['📷','Мои камеры','mycams'],['🧾','История покупок','history'],['💳','Способы оплаты','pay'],['💰','Баланс и выплаты','wallet'],['⚙️','Настройки','settings'],['❓','Справка','help'],['🔒','Конфиденциальность','privacy'],['ℹ️','О проекте','about']]
+    ${[['👤','Профиль','profile'],['🎞','Мои видео','videos'],['📷','Мои камеры','mycams'],['🧾','История покупок','history'],['💳','Способы оплаты','pay'],['💰','Баланс и выплаты','wallet'],['⚙️','Настройки','settings'],['🛟','Помощь и поддержка','help'],['🔒','Конфиденциальность','privacy'],['ℹ️','О проекте','about']]
       .map(([i,t,k])=>`<button class="mi" onclick="go('${k}')"><span>${i}</span>${t}</button>`).join('')}
     <div class="dfoot">ОкоГорода · демо-версия 0.3<br>Все данные условные и хранятся только на этом устройстве.</div>`;
   $('#dbg').hidden=false;requestAnimationFrame(()=>$('#drawer').classList.add('open'));
@@ -995,7 +1003,169 @@ buy=function(id){
 };
 const _openDrawer=openDrawer;
 openDrawer=function(){_openDrawer();if(store.user)$('.dhead').insertAdjacentHTML('afterend','<button class="mi" onclick="go(\'topup\')"><span>➕</span>Пополнить баланс</button>')};
+// =====================================================================
+// ЯЗЫК, СТРАНА, ГОРОД, ЧАСОВОЙ ПОЯС — первый запуск как в iPhone
+// =====================================================================
+const LANGS=[['ru','Русский'],['en','English'],['kk','Қазақша'],['uz','Oʻzbekcha'],['tr','Türkçe'],['de','Deutsch']];
+const TZS=['Europe/Kaliningrad','Europe/Moscow','Europe/Samara','Asia/Yekaterinburg','Asia/Omsk','Asia/Novosibirsk','Asia/Krasnoyarsk','Asia/Irkutsk','Asia/Yakutsk','Asia/Vladivostok','Asia/Magadan','Asia/Kamchatka','Europe/Minsk','Asia/Almaty','Asia/Tashkent','Asia/Yerevan','Asia/Baku','Asia/Bishkek','Asia/Dushanbe','Asia/Tbilisi','Europe/Istanbul','Asia/Dubai','Europe/Berlin','America/New_York'];
+const tzLabel=z=>{try{const p=new Intl.DateTimeFormat('ru-RU',{timeZone:z,timeZoneName:'shortOffset'}).formatToParts(new Date()).find(x=>x.type==='timeZoneName');return z.split('/').pop().replace(/_/g,' ')+' ('+(p?p.value:'')+')'}catch(e){return z}};
+const tzNow=z=>{try{return new Date().toLocaleTimeString('ru-RU',{timeZone:z,hour:'2-digit',minute:'2-digit'})}catch(e){return ''}};
+let onb={};
+function onboarding(step){
+  step=step||0;$('#scr').hidden=false;
+  const dots=`<div style="display:flex;gap:6px;justify-content:center;margin:6px 0 16px">${[0,1,2,3].map(i=>`<span style="width:8px;height:8px;border-radius:50%;background:${i<=step?'var(--accent)':'var(--line)'}"></span>`).join('')}</div>`;
+  const wrap=(title,body,next)=>{$('#scr').innerHTML=`<div class="sbody" style="padding-top:calc(30px + env(safe-area-inset-top,0px))"><div style="text-align:center;font-size:42px">👁</div>${dots}<h2 style="text-align:center;margin:0 0 14px">${title}</h2>${body}
+    <button class="btn" onclick="${next}">${step===3?'Начать':'Далее'}</button>${step?`<button class="btn ghost" onclick="onboarding(${step-1})">Назад</button>`:''}</div>`};
+  if(step===0)wrap('Язык / Language',LANGS.map(([c,n])=>`<div class="pm ${(onb.lang||LANG)===c?'on':''}" onclick="onb.lang='${c}';onboarding(0)"><div class="grow"><b>${n}</b>${c!=='ru'&&c!=='en'?'<small>перевод в работе — пока English</small>':''}</div>${(onb.lang||LANG)===c?'✓':''}</div>`).join(''),"onb.lang=onb.lang||LANG;onboarding(1)");
+  if(step===1)wrap('Страна или регион',`<input id="oq" placeholder="Поиск страны" autocomplete="off"><div id="ol"></div>`,"if(!onb.country){toast('Выберите страну');return}onboarding(2)");
+  if(step===2){const cs=CITIES[onb.country]||[];if(!onb.city||!cs.find(c=>c[0]===onb.city))onb.city=cs[0]&&cs[0][0];
+    wrap('Ваш город',cs.map(c=>`<div class="pm ${onb.city===c[0]?'on':''}" onclick="onb.city='${c[0]}';onboarding(2)"><div class="grow"><b>${c[0]}</b><small>${onb.country}</small></div>${onb.city===c[0]?'✓':''}</div>`).join('')+'<p class="muted" style="font-size:13px">Карта откроется на этом городе. Сменить можно в настройках.</p>',"onboarding(3)")}
+  if(step===3){const auto=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){return ''}})();
+    if(!onb.tz)onb.tz=COUNTRY_TZ[onb.country]||auto||'Europe/Moscow';const list=[...new Set([onb.tz,auto,...TZS].filter(Boolean))];
+    wrap('Дата и время',`<label>Часовой пояс<select id="otz">${list.map(z=>`<option value="${z}" ${z===onb.tz?'selected':''}>${tzLabel(z)} — ${tzNow(z)}</option>`).join('')}</select></label>
+      <p class="muted" style="font-size:13px">${auto?'Ваш телефон: '+tzLabel(auto)+'. ':''}По этому поясу считаются время поиска на маршруте и время на записях камер.</p>`,"onb.tz=$('#otz').value;finishOnb()")}
+  if(step===1){const draw=q=>$('#ol').innerHTML=COUNTRIES.filter(c=>!q||c[1].toLowerCase().includes(q)).map(c=>`<div class="pm ${onb.country===c[1]?'on':''}" onclick="onb.country='${c[1]}';onb.tz=null;onboarding(1)"><span style="font-size:22px">${c[0]}</span><div class="grow"><b>${c[1]}</b></div>${onb.country===c[1]?'✓':''}</div>`).join('');draw('');$('#oq').oninput=e=>draw(e.target.value.trim().toLowerCase())}
+}
+function applyPlace(country,city,tz){
+  const c=(CITIES[country]||[]).find(x=>x[0]===city);
+  if(c){const dl=c[1]-CENTER[0],dg=c[2]-CENTER[1];if(Math.abs(dl)+Math.abs(dg)>0.001){cams.forEach(k=>{if(!k.mine){k.lat+=dl;k.lng+=dg}});CENTER[0]=c[1];CENTER[1]=c[2];reset();if(map.setView)map.setView(CENTER,15)}}
+  TZ=tz;const nl=nowLocal();form.date=nl.slice(0,10);form.t1=_hh(Math.max(0,+nl.slice(11,13)-1))+':00';form.t2=nl.slice(11,16);
+  drawCams();if(mode==='route')renderRouteSheet();
+}
+function finishOnb(){
+  LANG=onb.lang||'ru';
+  store.set={...store.set,lang2:LANG,lang:(LANGS.find(l=>l[0]===LANG)||[])[1],country:onb.country,city:onb.city,tz:onb.tz,region:onb.country==='Россия'?'Россия':'Международная'};
+  store.onb=true;save();$('#scr').hidden=true;applyPlace(onb.country,onb.city,onb.tz);translateAll();
+  toast(LANG==='ru'?'Готово! Карта: '+onb.city:'Done! Map: '+onb.city);
+}
+SCREENS.settings=function(){
+  const s=store.set,cs=CITIES[s.country||'Россия']||[];
+  shell('Настройки',`<label>Язык<select id="s2lang">${LANGS.map(([c,n])=>`<option value="${c}" ${c===(s.lang2||'ru')?'selected':''}>${n}</option>`).join('')}</select></label>
+    <label>Страна<select id="s2c" onchange="store.set.country=this.value;store.set.city=(CITIES[this.value]||[[]])[0][0];store.set.tz=COUNTRY_TZ[this.value];showScreen('settings')">${COUNTRIES.map(c=>`<option ${c[1]===(s.country||'Россия')?'selected':''}>${c[1]}</option>`).join('')}</select></label>
+    <label>Город<select id="s2city">${cs.map(c=>`<option ${c[0]===s.city?'selected':''}>${c[0]}</option>`).join('')}</select></label>
+    <label>Часовой пояс<select id="s2tz">${[...new Set([s.tz||'Europe/Moscow',...TZS])].map(z=>`<option value="${z}" ${z===(s.tz||'Europe/Moscow')?'selected':''}>${tzLabel(z)} — ${tzNow(z)}</option>`).join('')}</select></label>
+    <label>Версия<select id="s2reg">${['Россия','Международная'].map(r=>`<option ${r===(s.region||'Россия')?'selected':''}>${r}</option>`).join('')}</select></label>
+    <div class="sw"><span>Уведомления о запросах к моим камерам</span><input type="checkbox" id="s2n" ${s.notif!==false?'checked':''}></div>
+    <button class="btn" onclick="saveSettings()">Сохранить</button>
+    <button class="btn ghost" onclick="onb={};onboarding(0)">Пройти первичную настройку заново</button>`);
+};
+function saveSettings(){
+  LANG=$('#s2lang').value;
+  store.set={...store.set,lang2:LANG,lang:(LANGS.find(l=>l[0]===LANG)||[])[1],country:$('#s2c').value,city:$('#s2city').value,tz:$('#s2tz').value,region:$('#s2reg').value,notif:$('#s2n').checked};
+  save();closeScreen();applyPlace(store.set.country,store.set.city,store.set.tz);translateAll();toast(LANG==='ru'?'Сохранено':'Saved');
+}
+// ---------- перевод интерфейса (демо: основные надписи; полный перевод — в ТЗ) ----------
+const EN={'Маршрут':'Route','+ Камера':'+ Camera','Какие камеры видели этот путь?':'Which cameras saw this route?','Построить маршрут':'Build route','Дата':'Date','С':'From','До':'To',
+ '🚗 Поиск машины по приметам':'🚗 Find a car by description','Номер (можно часть)':'Plate (partial is ok)','Марка, модель':'Make, model','Тип':'Type','Цвет':'Color','Любой':'Any',
+ 'бесплатно':'free','платно':'paid','приватно':'private','Бесплатно':'Free','Платно':'Paid','Приватно':'Private','Новый маршрут':'New route','Все камеры на маршруте':'All cameras on route',
+ '🤖 Склеить видео по маршруту (ИИ)':'🤖 Merge route video (AI)','Закрыть':'Close','▶ Смотреть':'▶ Watch','Войти':'Sign in','Телефон, Google, Apple':'Phone, Google, Apple',
+ 'Профиль':'Profile','Мои видео':'My videos','Мои камеры':'My cameras','История покупок':'Purchases','Способы оплаты':'Payment methods','Баланс и выплаты':'Balance & payouts',
+ 'Настройки':'Settings','Помощь и поддержка':'Help & support','Конфиденциальность':'Privacy','О проекте':'About','Пополнить баланс':'Top up balance','➕ Пополнить баланс':'➕ Top up balance',
+ 'Добавить свою камеру':'Add your camera','📡 Подключить камеру по производителю':'📡 Connect camera by brand','Подключить камеру':'Connect camera','Сохранить камеру':'Save camera',
+ 'Новая камера':'New camera','Направление: ':'Direction: ','Угол обзора: ':'Field of view: ','Дальность: ':'Range: ','Сохранить':'Save','Пополнить':'Top up','Вход':'Sign in',
+ 'Получить код по SMS':'Get SMS code','или войти через':'or continue with','Как вас зовут?':'What is your name?','Готово':'Done','Язык':'Language','Страна':'Country','Город':'City',
+ 'Часовой пояс':'Time zone','Версия':'Edition','Поиск по вопросам':'Search help','💬 Чат поддержки':'💬 Support chat','📘 Руководство пользователя':'📘 User guide','🎫 Мои обращения':'🎫 My tickets',
+ 'Впишите адреса или нажмите на карте точку А, затем Б.':'Enter addresses or tap point A on the map, then B.','Откуда: улица Тургенева 76':'From: street and house','Через (необязательно)':'Via (optional)','Куда: улица Мира 5':'To: street and house'};
+function translateNode(root){
+  if(LANG==='ru')return;
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;const todo=[];
+  while(n=w.nextNode()){const t=n.nodeValue.trim();if(t&&EN[t])todo.push([n,n.nodeValue.replace(t,EN[t])])}
+  todo.forEach(([n,v])=>n.nodeValue=v);
+  root.querySelectorAll&&root.querySelectorAll('input[placeholder]').forEach(i=>{if(EN[i.placeholder])i.placeholder=EN[i.placeholder]});
+}
+function translateAll(){if(LANG==='ru'){location.reload();return}translateNode(document.body)}
+new MutationObserver(ms=>{if(LANG==='ru')return;ms.forEach(m=>m.addedNodes.forEach(x=>{if(x.nodeType===1)translateNode(x);else if(x.nodeType===3&&EN[x.nodeValue.trim()])x.nodeValue=EN[x.nodeValue.trim()]}))}).observe(document.body,{childList:true,subtree:true});
+
+// =====================================================================
+// ПОМОЩЬ И ПОДДЕРЖКА: вопросы-ответы, руководство, чат, обращения
+// =====================================================================
+const HELP=[
+ ['🚀','Начало работы и регистрация',[
+  ['Как зарегистрироваться?','Меню ☰ → «Войти». Выберите страну, введите номер и код из SMS. В России также доступны VK ID и Госуслуги, в международной версии — Google и Apple.'],
+  ['Не приходит SMS','Проверьте номер и страну, подождите 60 секунд и нажмите «Отправить ещё раз». Если не помогло — напишите в чат поддержки.'],
+  ['Как сменить язык, страну или часовой пояс?','Меню ☰ → «Настройки». Там же можно заново пройти первичную настройку.'],
+  ['Как удалить аккаунт?','Профиль → «Удалить аккаунт и данные». Данные удаляются в течение 30 дней.']]],
+ ['🗺','Маршруты и поиск видео',[
+  ['Как найти видео с маршрута?','На главном экране впишите «Откуда» и «Куда» (можно «Через»), выберите дату и время и нажмите «Построить маршрут». Появятся все камеры, которые видели этот путь.'],
+  ['Как найти машину?','Откройте «Поиск машины по приметам»: номер (можно часть), марка, тип, цвет. ИИ отметит камеры, где машина попала в кадр, и время.'],
+  ['Что такое склейка?','ИИ собирает один ролик с камер по порядку движения. Он сохраняется в «Мои видео».'],
+  ['Почему запись недоступна?','Камера хранит архив 7, 30 или 90 дней — старые записи удаляются. Приватные камеры можно только запросить у владельца.']]],
+ ['📡','Подключение камер',[
+  ['Как подключить камеру?','«+ Камера» → «Подключить камеру по производителю». Выберите марку или отсканируйте QR-код на наклейке камеры и следуйте шагам.'],
+  ['Wi-Fi камера (Xiaomi, EZVIZ, Imou, Tuya)','Камера должна работать в родном приложении. Нажмите «Привязать аккаунт» и войдите в него — камеры появятся сами. Новую камеру сначала сбросьте кнопкой на 5–10 секунд.'],
+  ['IP-камера и регистратор NVR (Tapo, Hikvision, Dahua)','Установите приложение «Мост» на телефон, старый Android или ТВ-приставку в той же Wi-Fi сети, отсканируйте QR-код, введите логин и пароль камеры.'],
+  ['Видеорегистратор в машине','Включите Wi-Fi на регистраторе, подключите к нему телефон, нажмите «Найти регистратор» и разрешите запись маршрута по GPS.'],
+  ['Моей камеры нет в списке','Выберите «Другая IP-камера (RTSP/ONVIF)» или «Любая камера — только отметить»: видео будете загружать вручную по запросу.']]],
+ ['💳','Оплата и баланс',[
+  ['Как пополнить баланс?','Меню ☰ → «Пополнить баланс». СБП, карта, а в международной версии — криптовалюта.'],
+  ['Почему нет криптовалюты?','В России оплата криптовалютой запрещена законом. Она есть только в международной версии.'],
+  ['Вернут ли деньги, если видео плохое?','Если на фрагменте нет нужного момента, оформите обращение в течение 7 дней — проверим и вернём на баланс.']]],
+ ['💰','Владельцам камер',[
+  ['Сколько я заработаю?','Вы сами ставите цену фрагмента и получаете 80% от каждой продажи.'],
+  ['Как вывести деньги?','Нужен статус самозанятого (приложение «Мой налог»). Затем «Баланс и выплаты» → «Вывести».'],
+  ['Что можно снимать?','Улицу, двор общего пользования, подъезд. Нельзя направлять камеру в чужие окна и на частные территории.']]],
+ ['🔒','Безопасность и данные',[
+  ['Видно ли лица?','Лица посторонних в фрагментах размываются. Распознавание лиц не используется.'],
+  ['Кто видит, что я купил видео?','Каждая выдача записи фиксируется в журнале. Владелец видит только ваше имя. Данные передаются полиции только по официальному запросу.'],
+  ['Где хранятся мои данные?','На серверах в России (152-ФЗ).']]]
+];
+if(!store.tickets)store.tickets=[];
+SCREENS.help=function(){
+  shell('Помощь и поддержка',`<input id="hq" placeholder="Поиск по вопросам" autocomplete="off">
+    <div class="row gap" style="margin-top:8px;flex-wrap:wrap"><button class="btn" style="flex:1 1 100%" onclick="showScreen('support')">💬 Чат поддержки</button></div>
+    <button class="btn ghost" onclick="showScreen('manual')">📘 Руководство пользователя</button>
+    <button class="btn ghost" onclick="showScreen('tickets')">🎫 Мои обращения</button>
+    <div id="hl"></div>`);
+  const draw=q=>$('#hl').innerHTML=HELP.map(([ic,cat,items])=>{const f=items.filter(([a,b])=>!q||(a+b).toLowerCase().includes(q));return f.length?`<div class="sec">${ic} ${cat}</div>${f.map(([a,b])=>`<details ${q?'open':''}><summary>${a}</summary><p>${b}</p></details>`).join('')}`:''}).join('')||'<p class="muted">Ничего не нашли. Напишите в чат поддержки.</p>';
+  draw('');$('#hq').oninput=e=>draw(e.target.value.trim().toLowerCase());
+};
+SCREENS.manual=function(){
+  const parts=[['1. Первый запуск','Выберите язык, страну, город и часовой пояс. Карта откроется на вашем городе.'],
+   ['2. Регистрация','Меню ☰ → «Войти» → номер телефона → код из SMS → имя. Без входа можно смотреть карту и строить маршруты.'],
+   ['3. Найти видео','Впишите адреса «Откуда» и «Куда», дату и время → «Построить маршрут». Зелёные камеры бесплатные, оранжевые платные, серые приватные.'],
+   ['4. Найти машину','Раскройте «Поиск машины по приметам», укажите номер, марку, тип, цвет → постройте маршрут. Камеры с машиной отмечены 🚗 и временем.'],
+   ['5. Купить и склеить','Нажмите на камеру → «Купить фрагмент», или «Склеить видео по маршруту». Ролики сохраняются в «Мои видео».'],
+   ['6. Подключить свою камеру','«+ Камера» → «Подключить камеру по производителю» → марка → шаги → место на карте и угол обзора → доступ и цена.'],
+   ['7. Деньги','Пополнение: меню → «Пополнить баланс». Доход владельца: «Баланс и выплаты», вывод — со статусом самозанятого.'],
+   ['8. Наклейка','«Мои камеры» → «Наклейка с QR». Повесьте у калитки или подъезда, чтобы соседи могли запросить запись.']];
+  shell('Руководство пользователя',parts.map(([a,b])=>`<h4 style="margin:16px 0 4px">${a}</h4><p style="margin:0">${b}</p>`).join('')+`<button class="btn" style="margin-top:18px" onclick="showScreen('support')">Остались вопросы — в чат</button>`);
+};
+let chat=[];
+SCREENS.support=function(){
+  if(!chat.length)chat=[['bot','Здравствуйте! Я помощник ОкоГорода. Выберите вопрос или напишите свой.']];
+  const quick=['Как подключить камеру?','Как найти видео с маршрута?','Не приходит SMS','Как пополнить баланс?','Как вывести деньги?'];
+  shell('Чат поддержки',`<div id="msgs">${chat.map(([w,t])=>`<div style="display:flex;justify-content:${w==='me'?'flex-end':'flex-start'};margin:6px 0"><div style="max-width:82%;padding:9px 12px;border-radius:14px;background:${w==='me'?'var(--accent)':'var(--panel2)'};color:${w==='me'?'#fff':'var(--text)'};line-height:1.4">${t}</div></div>`).join('')}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${quick.map(q=>`<button class="link" style="border:1px solid var(--line);border-radius:16px;padding:6px 10px" onclick="ask('${q}')">${q}</button>`).join('')}</div>
+    <div class="ph"><input id="cm" placeholder="Ваш вопрос" autocomplete="off" style="font-size:16px"><button class="btn" style="width:auto;margin:0;padding:10px 16px" onclick="ask($('#cm').value)">➤</button></div>
+    <button class="btn ghost" onclick="showScreen('ticket')">👤 Позвать оператора (создать обращение)</button>`);
+  $('#cm').onkeydown=e=>{if(e.key==='Enter')ask(e.target.value)};
+  const sb=$('#scr');sb.scrollTop=sb.scrollHeight;
+};
+function ask(q){
+  q=(q||'').trim();if(!q)return;chat.push(['me',esc(q)]);
+  const words=q.toLowerCase().split(/[^а-яёa-z0-9]+/).filter(w=>w.length>3).map(w=>w.slice(0,5));
+  let best=null,score=0;
+  HELP.forEach(([,,items])=>items.forEach(([a,b])=>{const t=(a+' '+b).toLowerCase();const sc=words.filter(w=>t.includes(w)).length+(a.toLowerCase()===q.toLowerCase()?5:0);if(sc>score){score=sc;best=[a,b]}}));
+  chat.push(['bot',best&&score>0?`<b>${best[0]}</b><br>${best[1]}<br><small>Помог ответ? Если нет — позовите оператора.</small>`:'Не нашёл готового ответа. Нажмите «Позвать оператора» — ответим в течение 24 часов.']);
+  showScreen('support');
+}
+SCREENS.ticket=function(){
+  shell('Новое обращение',`<label>Тема<select id="tt">${['Регистрация и вход','Подключение камеры','Поиск и маршруты','Оплата и возврат','Выплаты владельцу','Жалоба на камеру или видео','Другое'].map(t=>`<option>${t}</option>`).join('')}</select></label>
+    <label>Опишите проблему<textarea id="td" rows="5" style="width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:15px;font-family:inherit"></textarea></label>
+    <label>Как с вами связаться<input id="tc" placeholder="Телефон или почта" value="${esc(store.user?store.user.phone||store.user.mail||'':'')}" autocomplete="off"></label>
+    <button class="btn" onclick="sendTicket()">Отправить</button><p class="muted" style="font-size:13px">Обычно отвечаем в течение 24 часов. Жалобы на камеры — до 15 дней.</p>`);
+};
+function sendTicket(){
+  const d=$('#td').value.trim();if(d.length<5){toast('Опишите проблему подробнее');return}
+  const n='OG-'+String(Date.now()).slice(-6);store.tickets.push({n,topic:$('#tt').value,text:d,contact:$('#tc').value,date:new Date().toLocaleString('ru-RU'),status:'Новое'});save();
+  chat.push(['bot',`Создано обращение <b>${n}</b>. Оператор ответит в течение 24 часов.`]);toast('Обращение '+n+' создано');showScreen('tickets');
+}
+SCREENS.tickets=function(){
+  shell('Мои обращения',store.tickets.length?store.tickets.slice().reverse().map(t=>`<div class="pm" style="display:block"><div class="row"><b>${t.n} · ${esc(t.topic)}</b><small class="chip">${t.status}</small></div><small class="muted">${esc(t.date)}</small><p style="margin:6px 0 0">${esc(t.text)}</p></div>`).join('')
+    :'<p class="muted" style="margin-top:0">Обращений пока нет.</p>'+`<button class="btn" onclick="showScreen('ticket')">Создать обращение</button>`);
+};
 refreshMe();
+if(!store.onb)setTimeout(()=>onboarding(0),300);else if(LANG!=='ru')setTimeout(()=>translateNode(document.body),50);
 
 drawCams();renderRouteSheet();
 </script>
