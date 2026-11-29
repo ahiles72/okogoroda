@@ -593,7 +593,7 @@ let afterLogin=null;
 function go(k){
   closeDrawer();
   if(k==='about'){about.hidden=false;return}
-  const needAuth=['profile','videos','mycams','history','pay','wallet','connect'];
+  const needAuth=['profile','videos','mycams','history','pay','wallet','connect','topup'];
   if(needAuth.includes(k)&&!store.user){const t=k;afterLogin=()=>go(t);k='login'}
   showScreen(k);
 }
@@ -935,6 +935,66 @@ SCREENS.sticker=function(){
     <button class="btn" onclick="window.print()">Распечатать</button>`);
   drawQR($('#stq'),'https://ahiles72.github.io/okogoroda/');
 };
+// ---------- ПОПОЛНЕНИЕ БАЛАНСА (карта, СБП, крипта — только международная версия) ----------
+if(!store.set.region)store.set.region='Россия';
+const CRYPTO=[['USDT','Tether (сеть TRC-20)',1],['BTC','Bitcoin',97000],['ETH','Ethereum',3400],['TON','Toncoin',5.5]];
+let topAmt=10,topMethod='sbp';
+SCREENS.topup=function(){
+  const intl=store.set.region!=='Россия';
+  const ms=[['sbp','⚡','СБП','Через приложение банка, без комиссии'],['card','💳','Банковская карта','МИР, Visa, Mastercard'],...(intl?[['crypto','🪙','Криптовалюта','USDT, BTC, ETH, TON']]:[])];
+  if(!ms.find(m=>m[0]===topMethod))topMethod='sbp';
+  shell('Пополнить баланс',`<small class="muted">Сейчас на балансе</small><div class="big">$${store.balance.toFixed(2)}</div>
+    <label>Сумма, $</label><div class="seg">${[5,10,20,50].map(a=>`<button class="${topAmt===a?'on':''}" onclick="topAmt=${a};showScreen('topup')">$${a}</button>`).join('')}</div>
+    <input id="tamt" type="number" min="1" step="1" value="${topAmt}" inputmode="decimal">
+    <label style="margin-top:14px">Способ</label>
+    ${ms.map(m=>`<div class="pm ${topMethod===m[0]?'on':''}" onclick="topAmt=+$('#tamt').value||topAmt;topMethod='${m[0]}';showScreen('topup')"><span>${m[1]}</span><div class="grow"><b>${m[2]}</b><small>${m[3]}</small></div>${topMethod===m[0]?'✓':''}</div>`).join('')}
+    ${intl?'':'<p class="muted" style="font-size:13px">Оплата криптовалютой внутри России запрещена законом, поэтому она есть только в международной версии (Настройки → Версия).</p>'}
+    <button class="btn" onclick="doTopup()">Пополнить</button>`);
+  $('#tamt').oninput=e=>topAmt=+e.target.value||0;
+};
+function doTopup(){
+  const a=+$('#tamt').value;if(!(a>=1)){toast('Минимум $1');return}topAmt=a;
+  if(topMethod==='crypto'){showScreen('crypto',{a,c:'USDT'});return}
+  if(topMethod==='card'&&!store.cards.length){toast('Сначала привяжите карту');showScreen('addcard');return}
+  shell('Оплата',`<p>Пополнение на <b>$${a}</b> · ${topMethod==='sbp'?'СБП':payLabel()}</p><div class="bar"><i id="bar"></i></div><p class="muted" id="st">${topMethod==='sbp'?'Открываем приложение банка (демо)…':'Списываем с карты (демо)…'}</p>`);
+  progress(()=>{store.balance+=a;save();$('#st').textContent='✅ Баланс пополнен на $'+a;$('.sbody').insertAdjacentHTML('beforeend',`<button class="btn" onclick="showScreen('wallet')">Готово</button>`)});
+}
+SCREENS.crypto=function({a,c}){
+  const cur=CRYPTO.find(x=>x[0]===c),amt=(a/cur[2]).toFixed(c==='BTC'?6:c==='ETH'?5:2);
+  shell('Оплата криптовалютой',`<div class="seg">${CRYPTO.map(x=>`<button class="${x[0]===c?'on':''}" onclick="showScreen('crypto',{a:${a},c:'${x[0]}'})">${x[0]}</button>`).join('')}</div>
+    <p style="text-align:center;margin:6px 0">Отправьте <b>${amt} ${c}</b> ≈ $${a}<br><small class="muted">${cur[1]} · курс примерный (демо)</small></p>
+    <div class="qr" id="cq"></div>
+    <label>Адрес для оплаты</label><div class="pm" style="margin-top:4px"><div class="grow" style="word-break:break-all;font-family:monospace;font-size:13px">DEMO-${c}-АДРЕС-НЕ-ОТПРАВЛЯЙТЕ-ДЕНЬГИ</div></div>
+    <div class="warn">Это демо-версия: адрес ненастоящий, ничего не отправляйте. В рабочей версии адрес выдаёт криптопроцессинг, а зачисление происходит после подтверждения в сети.</div>
+    <button class="btn" onclick="cryptoPaid(${a},'${c}')">Я оплатил (демо)</button>`);
+  drawQR($('#cq'),'DEMO-'+c+'-OKOGORODA');
+};
+function cryptoPaid(a,c){
+  shell('Ждём подтверждения',`<p>Ищем перевод в сети ${c}…</p><div class="scan"></div><p class="muted" id="st">Подтверждений: 0 из ${c==='BTC'?2:12}</p>`);
+  setTimeout(()=>{if($('#scr').hidden)return;store.balance+=a;save();$('#st').textContent='✅ Зачислено $'+a;$('.sbody').insertAdjacentHTML('beforeend',`<button class="btn" onclick="showScreen('wallet')">Готово</button>`)},2500);
+}
+// кошелёк: кнопка «Пополнить»
+const _wallet=SCREENS.wallet;
+SCREENS.wallet=function(){_wallet();$('.big').insertAdjacentHTML('afterend','<button class="btn" onclick="showScreen(\'topup\')">➕ Пополнить баланс</button>')};
+const _payScr=SCREENS.pay;
+SCREENS.pay=function(){_payScr();$('.sbody').insertAdjacentHTML('beforeend','<button class="btn ghost" onclick="showScreen(\'topup\')">➕ Пополнить баланс</button>')};
+// настройки: версия Россия / международная
+const _setScr=SCREENS.settings;
+SCREENS.settings=function(){_setScr();
+  $('#slang').closest('label').insertAdjacentHTML('afterend',`<label>Версия<select id="sreg">${['Россия','Международная'].map(r=>`<option ${r===store.set.region?'selected':''}>${r}</option>`).join('')}</select></label>`);
+  const btn=$('.sbody .btn');btn.onclick=()=>{store.set={city:$('#scity').value,lang:$('#slang').value,notif:$('#snotif').checked,region:$('#sreg').value};save();toast('Сохранено');closeScreen()}};
+// оплата с баланса: списываем, а если не хватает — предлагаем пополнить
+const _buy3=buy;
+buy=function(id){
+  const c=byId(id);
+  if(store.user&&store.pay==='bal'){
+    if(store.balance<c.price){closeModal();toast('Не хватает $'+(c.price-store.balance).toFixed(2)+' — пополните баланс');topAmt=Math.max(5,Math.ceil(c.price));showScreen('topup');return}
+    store.balance-=c.price;save();
+  }
+  _buy3(id);
+};
+const _openDrawer=openDrawer;
+openDrawer=function(){_openDrawer();if(store.user)$('.dhead').insertAdjacentHTML('afterend','<button class="mi" onclick="go(\'topup\')"><span>➕</span>Пополнить баланс</button>')};
 refreshMe();
 
 drawCams();renderRouteSheet();
