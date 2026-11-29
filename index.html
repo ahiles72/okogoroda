@@ -118,6 +118,26 @@ summary{font-weight:600;cursor:pointer}
 .vinfo{padding:8px 10px}.vinfo b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vinfo small{color:var(--muted);font-size:12px}
 .vdur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 5px;border-radius:4px;z-index:2}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;margin:8px 0 4px}
+.brand{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 8px;text-align:center;font-size:13px;color:var(--text);font-family:inherit;min-height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.brand i{font-style:normal;font-size:22px}
+.sec{margin:18px 0 2px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.steps{counter-reset:s;padding:0;list-style:none}
+.steps li{counter-increment:s;position:relative;padding:4px 0 10px 36px}
+.steps li:before{content:counter(s);position:absolute;left:0;top:2px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.dev{display:flex;align-items:center;justify-content:center;gap:18px;padding:18px;background:var(--panel);border-radius:12px;margin:10px 0}
+.devbox{width:70px;height:70px;border-radius:16px;background:#e9edf1;position:relative}
+.devbox:after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#1d2a36;left:24px;top:16px}
+.led{position:absolute;width:8px;height:8px;border-radius:50%;background:#3ea6ff;left:31px;bottom:10px;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.15}}
+.qr{background:#fff;padding:12px;border-radius:12px;width:max-content;margin:10px auto}
+.qr img,.qr canvas{display:block;width:180px;height:180px}
+.pcode{text-align:center;font-family:monospace;font-size:26px;letter-spacing:6px;margin:6px 0}
+.scan{height:6px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:200% 100%;animation:sc 1.2s linear infinite;margin:14px 0}
+@keyframes sc{to{background-position:-200% 0}}
+.sticker{background:#fff;color:#111;border-radius:16px;padding:20px;text-align:center;max-width:320px;margin:0 auto;border:4px solid #3ea6ff}
+.sticker h2{margin:0 0 4px;font-size:22px}.sticker p{color:#333!important;margin:6px 0}
+@media (prefers-reduced-motion:reduce){.led,.scan{animation:none}}
 .num{width:24px;height:24px;border-radius:50%;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
 .htime{position:absolute;left:26px;top:2px;background:#ffd400;color:#111;font-size:11px;font-weight:700;padding:1px 4px;border-radius:4px;white-space:nowrap}
 </style>
@@ -177,6 +197,7 @@ summary{font-weight:600;cursor:pointer}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const sheet=$('#sheet'),modal=$('#modal'),box=$('#box'),about=$('#about'),toastEl=$('#toast');
@@ -521,11 +542,11 @@ function glue(){
 // ---------- добавить камеру ----------
 let draft=null;const draftLayer=L.layerGroup().addTo(map);
 function clearAdd(){draft=null;drawDraft()}
-function addClick(ll){draft=draft?{...draft,lat:ll.lat,lng:ll.lng}:{lat:ll.lat,lng:ll.lng,dir:0,angle:90,range:50,access:'free',price:1,type:TYPES[1]};drawDraft();renderAddSheet()}
+function addClick(ll){draft=draft?{...draft,lat:ll.lat,lng:ll.lng}:{lat:ll.lat,lng:ll.lng,dir:0,angle:90,range:50,access:'free',price:1,type:pendingConnect?pendingConnect.type:TYPES[1]};drawDraft();renderAddSheet()}
 function drawDraft(){draftLayer.clearLayers();if(!draft)return;L.polygon(sector(draft),{color:'#3ea6ff',weight:2,fillOpacity:.35,dashArray:'4 4'}).addTo(draftLayer);L.circleMarker([draft.lat,draft.lng],{radius:7,color:'#fff',fillColor:'#3ea6ff',fillOpacity:1}).addTo(draftLayer)}
 function setAcc(a){draft.access=a;renderAddSheet();drawDraft()}
 function renderAddSheet(){
-  if(!draft){sheet.innerHTML=`<div class="grip"></div><h3>Добавить свою камеру</h3><p class="muted">Нажмите на карте, где стоит камера. Потом поверните сектор обзора и выберите доступ.</p>${legend}`;return}
+  if(!draft){sheet.innerHTML=`<div class="grip"></div><h3>Добавить свою камеру</h3>${pendingConnect?`<div class="hitbox"><b>✅ ${esc(pendingConnect.brand)} подключена</b><small>Нажмите на карте, где стоит камера, и поверните угол обзора.</small></div>`:`<button class="btn" onclick="go('connect')">📡 Подключить камеру по производителю</button><p class="muted">Или просто нажмите на карте, где стоит камера, — видео будете загружать вручную по запросу.</p>`}${legend}`;return}
   sheet.innerHTML=`<div class="grip"></div><h3>Новая камера</h3>
   <label>Тип<select id="fType">${TYPES.map(t=>`<option ${t===draft.type?'selected':''}>${t}</option>`).join('')}</select></label>
   <label>Направление: <b id="vDir">${draft.dir}°</b><input type="range" min="0" max="359" value="${draft.dir}" id="fDir"></label>
@@ -572,7 +593,7 @@ let afterLogin=null;
 function go(k){
   closeDrawer();
   if(k==='about'){about.hidden=false;return}
-  const needAuth=['profile','videos','mycams','history','pay','wallet'];
+  const needAuth=['profile','videos','mycams','history','pay','wallet','connect'];
   if(needAuth.includes(k)&&!store.user){const t=k;afterLogin=()=>go(t);k='login'}
   showScreen(k);
 }
@@ -808,6 +829,111 @@ buy=function(id){
   addVideo({kind:'one',title:c.name,period:found?periodText():new Date().toLocaleString('ru-RU'),date:new Date(form.date+'T12:00').toLocaleDateString('ru-RU'),
     clips:[{camId:c.id,camName:c.name,type:c.type,access:c.access,price:c.price,car:h||null,time:h?h.time:fmtT(toMin(form.t1)+20,(c.id*7)%60)}],dur:15,paid:c.price});
   setTimeout(()=>{if(box&&!modal.hidden)box.insertAdjacentHTML('beforeend','<button class="btn ghost" onclick="closeModal();showScreen(\'videos\')">🎞 Открыть «Мои видео»</button>')},2200);
+};
+// ---------- ПОДКЛЮЧЕНИЕ КАМЕР по производителю (как «Добавить устройство» в умном доме) ----------
+let pendingConnect=null;
+const KINDS={
+  cloud:{t:'Привязка аккаунта производителя',d:'Как в умном доме Яндекса: входите в аккаунт приложения камеры, и камеры появляются у нас.'},
+  bridge:{t:'Через «Мост» в вашей Wi-Fi сети',d:'Приложение-мост на телефоне, старом Android или ТВ-приставке находит камеру в сети. Архив остаётся у вас.'},
+  dash:{t:'Регистратор по Wi-Fi + GPS',d:'Телефон подключается к Wi-Fi регистратора, а наше приложение пишет ваш маршрут, чтобы находить нужные фрагменты.'},
+  phone:{t:'Старый телефон как камера',d:'Ставите приложение на старый телефон, сканируете QR — и он снимает улицу или работает как регистратор.'},
+  prov:{t:'Камеры провайдера',d:'Домофоны и камеры провайдеров подключаются по договору с провайдером.'},
+  manual:{t:'Только отметить на карте',d:'Подходит для любой камеры: отмечаете место, а видео загружаете вручную, когда придёт запрос.'}
+};
+const BRANDS=[
+  ['Домашние Wi-Fi камеры',[['Xiaomi (Mi Home)','cloud','📷','Mi Home'],['TP-Link Tapo','bridge','📷','Tapo'],['EZVIZ','cloud','📷','EZVIZ'],['Imou','cloud','📷','Imou Life'],['Smart Life / Tuya','cloud','📷','Smart Life'],['V380 / iCSee','bridge','📷','V380'],['Ivideon','cloud','☁️','Ivideon']]],
+  ['Профессиональные и регистраторы NVR',[['Hikvision / HiWatch','bridge','🎥','Hik-Connect'],['Dahua','bridge','🎥','DMSS'],['RVi','bridge','🎥','RVi'],['Trassir','bridge','🎥','Trassir'],['Другая IP-камера (RTSP/ONVIF)','bridge','🔌','']]],
+  ['Видеорегистраторы в авто',[['70mai','dash','🚗','70mai'],['TEYES','dash','🚗','TEYES'],['Marubox','dash','🚗','Marubox'],['iBOX','dash','🚗','iBOX'],['Neoline','dash','🚗','Neoline'],['Xiaomi регистратор','dash','🚗','Mi Home']]],
+  ['Домофоны',[['Ростелеком','prov','🔔',''],['Дом.ру','prov','🔔',''],['Другой провайдер','prov','🔔','']]],
+  ['Другое',[['Старый телефон','phone','📱',''],['Любая камера — только отметить','manual','📍','']]]
+];
+const findBrand=n=>{for(const[,l]of BRANDS)for(const b of l)if(b[0]===n)return b};
+const typeFor=k=>k==='dash'?'Видеорегистратор':k==='prov'?'Домофон':'Камера на улицу';
+function pairCode(){return String(100000+Math.floor(Math.random()*900000))}
+function drawQR(el,text){try{if(window.QRCode){el.innerHTML='';new QRCode(el,{text,width:180,height:180,correctLevel:QRCode.CorrectLevel.M});return}}catch(e){}el.innerHTML='<div style="width:180px;height:180px;display:flex;align-items:center;justify-content:center;color:#111;text-align:center">QR-код не загрузился.<br>Используйте код ниже</div>'}
+SCREENS.connect=function(){
+  shell('Подключить камеру',`<button class="btn ghost" onclick="scanCamQR()">📷 Сканировать QR-код на камере</button>
+    <p class="muted" style="font-size:13px">На большинстве камер снизу есть наклейка с QR-кодом. По нему определим марку и покажем нужный способ.</p>
+    <input id="bq" placeholder="Поиск: Tapo, Hikvision, 70mai…" style="margin-top:6px" autocomplete="off">
+    <div id="blist"></div>`);
+  const draw=q=>{$('#blist').innerHTML=BRANDS.map(([sec,l])=>{const f=l.filter(b=>!q||b[0].toLowerCase().includes(q));return f.length?`<div class="sec">${sec}</div><div class="bgrid">${f.map(b=>`<button class="brand" onclick="showScreen('cflow',{b:'${b[0].replace(/'/g,"\\'")}',s:0})"><i>${b[2]}</i>${esc(b[0])}</button>`).join('')}</div>`:''}).join('')||'<p class="muted">Не нашли? Выберите «Другая IP-камера» или «Любая камера — только отметить».</p>'};
+  draw('');$('#bq').oninput=e=>draw(e.target.value.trim().toLowerCase());
+};
+function scanCamQR(){
+  shell('Сканирование QR',`<div class="dev"><div class="devbox"><span class="led"></span></div><div style="font-size:34px">⟶</div><div style="font-size:40px">📱</div></div>
+    <div class="scan"></div><p class="muted" style="text-align:center" id="sst">Наведите камеру телефона на наклейку…</p>`);
+  setTimeout(()=>{const e=$('#sst');if(e)e.innerHTML='Распознано: <b>EZVIZ C6N</b>, серийный номер BD1234567'},1600);
+  setTimeout(()=>{if(!$('#scr').hidden)showScreen('cflow',{b:'EZVIZ',s:0})},3000);
+}
+SCREENS.cflow=function({b:name,s}){
+  const b=findBrand(name),[n,k,ic,app]=b,K=KINDS[k],nx=st=>`showScreen('cflow',{b:'${n.replace(/'/g,"\\'")}',s:${st}})`;
+  const head=`<div class="row" style="align-items:flex-start"><div><b style="font-size:18px">${ic} ${esc(n)}</b><br><small class="muted">${K.t}</small></div></div><p class="muted">${K.d}</p>`;
+  let body='';
+  if(k==='manual'){finishConnect(n,k);return}
+  if(k==='cloud'){
+    if(s===0)body=`<ol class="steps"><li>Камера уже работает в приложении <b>${esc(app)}</b> на вашем телефоне.</li><li>Если камера новая — сначала добавьте её там: зажмите кнопку сброса на 5–10 секунд, пока индикатор не замигает, и следуйте приложению.</li><li>Нажмите «Привязать аккаунт» и войдите в ${esc(app)}.</li></ol>
+      <div class="dev"><div class="devbox"><span class="led"></span></div><small class="muted">индикатор мигает —<br>камера готова к настройке</small></div>
+      <button class="btn" onclick="${nx(1)}">Привязать аккаунт ${esc(app)}</button>`;
+    if(s===1)body=`<div class="pm" style="display:block"><b>Вход в ${esc(app)}</b><label>Телефон или почта<input placeholder="+7 900 000-00-00" autocomplete="off"></label><label>Пароль<input type="password" autocomplete="off"></label>
+      <div class="chk"><input type="checkbox" checked disabled><span>Разрешить ОкоГорода: видеть список камер и брать фрагменты архива только по вашему подтверждению</span></div></div>
+      <div class="warn">Демо: настоящий вход не выполняется, можно ничего не вводить.</div><button class="btn" onclick="${nx(2)}">Войти и разрешить</button>`;
+    if(s===2){body=`<p>Ищем камеры в аккаунте ${esc(app)}…</p><div class="scan"></div>`;setTimeout(()=>{if(!$('#scr').hidden)showScreen('cflow',{b:n,s:3})},1800)}
+    if(s===3)body=`<p>Найдено камер: <b>2</b></p>${['Камера во дворе','Камера у калитки'].map((c,i)=>`<label class="pm" style="margin-top:8px"><input type="checkbox" ${i?'':'checked'} style="width:20px;height:20px;accent-color:var(--accent)"><div class="grow"><b>${c}</b><small>${esc(n)} · онлайн</small></div></label>`).join('')}
+      <button class="btn" onclick="finishConnect('${n.replace(/'/g,"\\'")}','${k}')">Добавить и указать место на карте</button>`;
+  }
+  if(k==='bridge'||k==='phone'){
+    if(s===0){body=`<ol class="steps">${k==='phone'?'<li>Установите приложение «ОкоГорода Камера» на старый телефон и закрепите его у окна или в машине.</li>':'<li>Установите приложение «ОкоГорода Мост» на устройство, которое всегда дома: телефон, старый Android или ТВ-приставку. Оно должно быть в той же Wi-Fi сети, что и камера.</li>'}<li>Откройте приложение и отсканируйте этот QR-код или введите код вручную.</li></ol>
+      <div class="qr" id="qrbox"></div><div class="pcode" id="pc"></div><button class="btn" onclick="${nx(1)}">${k==='phone'?'Телефон подключён':'Мост подключён'} (демо)</button>`}
+    if(s===1&&k==='phone'){finishConnect(n,k);return}
+    if(s===1){body=`<p>Мост ищет камеры в вашей Wi-Fi сети (ONVIF)…</p><div class="scan"></div>`;setTimeout(()=>{if(!$('#scr').hidden)showScreen('cflow',{b:n,s:2})},1800)}
+    if(s===2)body=`<p>Найдено в сети:</p><div class="pm"><span>🎥</span><div class="grow"><b>${esc(n)}</b><small>192.168.1.64 · RTSP/ONVIF</small></div>✓</div>
+      <label>Логин камеры<input value="admin" autocomplete="off"></label><label>Пароль камеры<input type="password" placeholder="пароль от камеры" autocomplete="off"></label>
+      ${n.includes('Tapo')?'<div class="warn">Для Tapo: в приложении Tapo откройте камеру → Настройки → Расширенные настройки → Учётная запись камеры и задайте логин и пароль.</div>':''}
+      ${n.includes('Hikvision')?'<div class="warn">Для Hikvision/HiWatch: логин обычно admin, пароль — тот, что задали при активации. Протокол ONVIF включается в веб-интерфейсе камеры.</div>':''}
+      <button class="btn" onclick="finishConnect('${n.replace(/'/g,"\\'")}','${k}')">Проверить и подключить</button>`;
+  }
+  if(k==='dash'){
+    if(s===0)body=`<ol class="steps"><li>Включите регистратор и включите на нём Wi-Fi (кнопка или меню → Wi-Fi).</li><li>На телефоне: Настройки → Wi-Fi → сеть <b>${esc(app||n)}_XXXX</b>. Пароль — в инструкции, часто 12345678.</li><li>Вернитесь сюда и нажмите «Найти регистратор».</li></ol>
+      <button class="btn" onclick="${nx(1)}">Найти регистратор</button>`;
+    if(s===1){body=`<p>Подключаемся к регистратору…</p><div class="scan"></div>`;setTimeout(()=>{if(!$('#scr').hidden)showScreen('cflow',{b:n,s:2})},1800)}
+    if(s===2)body=`<div class="pm"><span>🚗</span><div class="grow"><b>${esc(n)}</b><small>Карта памяти 64 ГБ · кольцевая запись ~6 часов</small></div>✓</div>
+      <div class="sw"><span>Писать мой маршрут (GPS) в фоне</span><input type="checkbox" checked></div>
+      <div class="sw"><span>Срочные запросы: «сохраните видео, пока не стёрлось»</span><input type="checkbox" checked></div>
+      <p class="muted" style="font-size:13px">Регистратор ездит с вами, поэтому на карте он появляется там, где вы проезжали в нужное время.</p>
+      <button class="btn" onclick="finishConnect('${n.replace(/'/g,"\\'")}','${k}')">Готово</button>`;
+  }
+  if(k==='prov')body=`<p>Камеры ${esc(n)} подключаются по договору ОкоГорода с провайдером. Оставьте заявку — мы сообщим, когда ваш дом станет доступен.</p>
+    <label>Адрес дома<input placeholder="Армавир, улица Мира 5" autocomplete="off"></label>
+    <button class="btn" onclick="closeScreen();toast('Заявка отправлена (демо)')">Оставить заявку</button>`;
+  shell('Подключение',head+body);
+  if((k==='bridge'||k==='phone')&&s===0){const c=pairCode();$('#pc').textContent=c.slice(0,3)+' '+c.slice(3);drawQR($('#qrbox'),'https://ahiles72.github.io/okogoroda/#pair-'+c)}
+};
+function finishConnect(n,k){
+  if(k==='dash'){
+    const id=cams.length+1,ctr=map.getCenter?map.getCenter():{lat:CENTER[0],lng:CENTER[1]};
+    cams.push({id,type:'Видеорегистратор',name:n+' (мой регистратор)',lat:ctr.lat,lng:ctr.lng,dir:0,angle:110,range:60,access:'paid',price:2,rating:'5.0',archive:1,mine:true,brand:n,method:KINDS[k].t,mobile:true});
+    drawCams();closeScreen();toast('Регистратор подключён. Он будет виден на маршрутах, где вы проезжали');return}
+  pendingConnect={brand:n,method:KINDS[k].t,type:typeFor(k)};closeScreen();setMode('add');
+  toast(k==='manual'?'Нажмите на карте, где стоит камера':'Подключено! Теперь укажите место камеры на карте');
+}
+const _saveCam2=saveCam;
+saveCam=function(){
+  const pc=pendingConnect,before=cams.length;_saveCam2();
+  if(cams.length>before&&pc){const c=cams[cams.length-1];c.brand=pc.brand;c.method=pc.method;c.name=c.type+' · '+pc.brand;pendingConnect=null;renderAddSheet()}
+};
+SCREENS.mycams=function(){
+  const mine=cams.filter(c=>c.mine);
+  shell('Мои камеры',`${mine.length?mine.map(c=>`<div class="pm"><span class="dot" style="background:${COL[c.access]}"></span><div class="grow"><b>${esc(c.name)}</b><small>${c.brand?esc(c.brand)+' · '+esc(c.method)+' · 🟢 онлайн':'Отмечена вручную · видео по запросу'}<br>${ACC[c.access]}${c.access==='paid'?' · $'+c.price+' за фрагмент':''}</small></div></div>`).join('')
+    :'<p class="muted" style="margin-top:0">Пока нет камер. Подключите свою — выберите производителя, как в умном доме.</p>'}
+    <button class="btn" onclick="showScreen('connect')">📡 Подключить камеру</button>
+    <button class="btn ghost" onclick="showScreen('sticker')">🏷 Наклейка с QR для калитки</button>
+    <p class="muted" style="font-size:13px">Камеры не должны снимать чужие окна и дворы. Лица посторонних в проданных фрагментах размываются автоматически.</p>`);
+};
+SCREENS.sticker=function(){
+  shell('Наклейка с QR',`<div class="sticker"><h2>👁 ОкоГорода</h2><p>Здесь работает камера.<br><b>Нужно видео? Сканируйте</b></p><div class="qr" id="stq" style="padding:0"></div><p style="font-size:12px">Запрос видит только владелец камеры</p></div>
+    <p class="muted">Наклейка помогает соседям и пострадавшим быстро найти запись, а вам — получать запросы и деньги.</p>
+    <button class="btn" onclick="window.print()">Распечатать</button>`);
+  drawQR($('#stq'),'https://ahiles72.github.io/okogoroda/');
 };
 refreshMe();
 
