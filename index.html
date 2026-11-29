@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>ОкоГорода — камеры на маршруте</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#0f1419;--panel:#171e26;--panel2:#1f2833;--line:#2a3644;--text:#e8edf2;--muted:#8a97a6;--accent:#3ea6ff;--free:#2ecc71;--paid:#f39c12;--priv:#95a5a6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
+header{position:fixed;top:0;left:0;right:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--panel);z-index:1000;border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:18px;white-space:nowrap}.logo span{color:var(--accent)}
+nav{margin-left:auto;display:flex;gap:2px}
+nav button{background:none;border:0;color:var(--muted);font-size:14px;padding:8px 9px;border-radius:8px;font-family:inherit}
+nav button.on{background:var(--panel2);color:var(--text)}
+#map{position:fixed;top:56px;left:0;right:0;bottom:0;background:#dde}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:48vh;overflow:auto;background:var(--panel);border-radius:16px 16px 0 0;z-index:1000;padding:8px 16px 18px;box-shadow:0 -6px 24px rgba(0,0,0,.45)}
+.grip{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px}
+h3{margin:6px 0 8px;font-size:17px}
+.muted{color:var(--muted);margin:6px 0;line-height:1.4}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gap>*{flex:1}
+.btn{display:block;width:100%;margin:8px 0 0;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:15px;font-weight:600;font-family:inherit}
+.btn.orange{background:var(--paid)}.btn.gray{background:#5d6d7e}.btn.ghost{background:var(--panel2);color:var(--text)}
+.link{background:none;border:0;color:var(--accent);font-size:14px;font-family:inherit}
+input,select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px;font-family:inherit}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent)}
+label{display:block;margin:8px 0;color:var(--muted);font-size:13px}
+.list{margin-top:10px}
+.item{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--line)}
+.item small{display:block;color:var(--muted);margin-top:2px}
+.grow{flex:1}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.pin{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.lbl{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.seg{display:flex;gap:6px;margin:10px 0}
+.seg button{flex:1;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-family:inherit}
+.seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:2000;display:flex;align-items:flex-end;justify-content:center}
+.modal[hidden],.about[hidden]{display:none}
+.box{width:100%;max-width:520px;background:var(--panel);border-radius:16px 16px 0 0;padding:16px 16px 22px;max-height:85vh;overflow:auto}
+.video{position:relative;height:200px;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,#1c2a38,#0d141b 60%,#22313f);display:flex;align-items:center;justify-content:center;text-align:center}
+.video:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 2px,transparent 2px 4px);animation:scan 1s linear infinite}
+@keyframes scan{to{background-position:0 4px}}
+.live{position:absolute;top:8px;left:10px;color:#ff4d4d;font-weight:700;font-size:13px}
+.ts{position:absolute;bottom:8px;right:10px;font-family:monospace;font-size:12px;color:#cfd8e3}
+.cap{color:#cfd8e3}.cap small{color:var(--muted)}
+.bar{height:8px;border-radius:4px;background:var(--panel2);overflow:hidden;margin:12px 0}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .1s}
+.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%) translateY(-20px);background:#22303f;color:#fff;padding:10px 16px;border-radius:10px;z-index:3000;opacity:0;transition:.3s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.about{position:fixed;inset:56px 0 0 0;background:var(--bg);z-index:1500;overflow:auto;padding:18px 18px 40px}
+.about h2{margin:4px 0 6px;font-size:24px}.about h4{margin:22px 0 6px;color:var(--accent)}
+.about p,.about li{line-height:1.5;color:#cfd8e3}.about ul{padding-left:20px;margin:6px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card b{display:block;font-size:20px;color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Око<span>Города</span></div>
+  <nav>
+    <button data-m="route" class="on">Маршрут</button>
+    <button data-m="add">+ Камера</button>
+    <button data-m="about">О проекте</button>
+  </nav>
+</header>
+<div id="map"></div>
+<div class="sheet" id="sheet"></div>
+<div class="modal" id="modal" hidden><div class="box" id="box"></div></div>
+<div class="toast" id="toast"></div>
+
+<div class="about" id="about" hidden>
+  <h2>ОкоГорода</h2>
+  <p>Народная сеть камер на карте города. Как такси-приложение, только вместо машин — камеры жителей и бизнеса.</p>
+  <div class="cards">
+    <div class="card"><b>А → Б</b>выбери маршрут и время</div>
+    <div class="card"><b>Лайв / архив</b>до 90 дней истории</div>
+    <div class="card"><b>$1</b>фрагмент с закрытой камеры</div>
+    <div class="card"><b>ИИ</b>склейка видео по маршруту</div>
+  </div>
+  <h4>Проблема</h4>
+  <p>Камер в городе тысячи: регистраторы, камеры на улицу, у подъездов, домофоны, у калиток. Но когда что-то случилось — украли, ДТП, потерялся ребёнок — найти, у кого есть запись, почти невозможно. Люди бегают по соседям, записи успевают стереться.</p>
+  <h4>Решение</h4>
+  <ul>
+    <li>Владельцы отмечают камеру на карте и рисуют сектор обзора.</li>
+    <li>Пользователь выделяет маршрут А→Б, дату и время — и видит все камеры, которые снимали этот путь.</li>
+    <li>Открытые камеры — смотреть бесплатно. Закрытые — купить фрагмент. Приватные — отправить запрос владельцу.</li>
+    <li>ИИ находит нужные моменты и склеивает один ролик со всех камер по порядку.</li>
+  </ul>
+  <h4>Как зарабатывает платформа</h4>
+  <ul>
+    <li>Комиссия 20% с каждого проданного фрагмента, 80% — владельцу камеры.</li>
+    <li>Подписка для организаций: УК, ТСЖ, охранные агентства, службы доставки.</li>
+    <li>Платная ИИ-склейка и поиск по видео.</li>
+    <li>Бесплатный доступ по официальному запросу для экстренных служб.</li>
+  </ul>
+  <h4>Почему владельцы придут</h4>
+  <p>Камера, которая уже висит, начинает приносить деньги. Владелец сам решает: открыть, продавать или держать приватной.</p>
+  <h4>План</h4>
+  <ul>
+    <li>Этап 1 — пилот в Армавире: карта, регистрация камер, заявки на фрагменты.</li>
+    <li>Этап 2 — оплата и баланс владельцев.</li>
+    <li>Этап 3 — ИИ-склейка и поиск по видео.</li>
+    <li>Этап 4 — лайв-трансляции, хранение, другие города.</li>
+  </ul>
+  <h4>Важно</h4>
+  <p>Работа с видео — это персональные данные. Платформа строится с учётом 152‑ФЗ: правила для владельцев, согласия, журнал доступа, модерация.</p>
+  <p class="muted">Это демонстрационный прототип. Камеры на карте вымышленные, оплата не настоящая.</p>
+  <button class="btn" onclick="about.hidden=true">Открыть карту</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const sheet=$('#sheet'),modal=$('#modal'),box=$('#box'),about=$('#about'),toastEl=$('#toast');
+const CENTER=[44.9890,41.1230]; // Армавир
+const map=L.map('map',{zoomControl:false}).setView(CENTER,15);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+
+// ---------- демо-камеры ----------
+let seed=7;function rnd(){seed=(seed*16807)%2147483647;return (seed-1)/2147483646}
+const TYPES=['Видеорегистратор','Камера на улицу','Камера у подъезда','Домофон','Камера на калитку','Камера магазина'];
+const ACC={free:'Бесплатно',paid:'Платно',private:'Приватно'};
+const COL={free:'#2ecc71',paid:'#f39c12',private:'#95a5a6'};
+const cams=[];
+for(let i=0;i<45;i++){
+  const t=TYPES[Math.floor(rnd()*TYPES.length)],r=rnd();
+  const access=r<0.45?'free':r<0.85?'paid':'private';
+  cams.push({id:i+1,type:t,name:t+' №'+(i+1),
+    lat:CENTER[0]+(rnd()-0.5)*0.022,lng:CENTER[1]+(rnd()-0.5)*0.032,
+    dir:Math.floor(rnd()*360),angle:60+Math.floor(rnd()*60),range:40+Math.floor(rnd()*60),
+    access,price:access==='paid'?[1,1,2,3][Math.floor(rnd()*4)]:0,
+    rating:(4+rnd()).toFixed(1),archive:[7,30,90][Math.floor(rnd()*3)]});
+}
+const byId=id=>cams.find(c=>c.id===id);
+
+function dest(lat,lng,b,d){const r=b*Math.PI/180;return [lat+d*Math.cos(r)/111320,lng+d*Math.sin(r)/(111320*Math.cos(lat*Math.PI/180))]}
+function sector(c){const p=[[c.lat,c.lng]];for(let a=c.dir-c.angle/2;a<=c.dir+c.angle/2;a+=5)p.push(dest(c.lat,c.lng,a,c.range));p.push([c.lat,c.lng]);return p}
+
+const camLayer=L.layerGroup().addTo(map);
+function drawCams(hl){
+  camLayer.clearLayers();
+  cams.forEach(c=>{
+    const on=!hl||hl.has(c.id),col=COL[c.access];
+    L.polygon(sector(c),{color:col,weight:1,fillOpacity:on?0.28:0.05,opacity:on?0.9:0.2}).addTo(camLayer);
+    L.marker([c.lat,c.lng],{icon:L.divIcon({className:'',html:`<div class="pin" style="background:${col};opacity:${on?1:.35}">${c.access==='free'?'📷':'🔒'}</div>`,iconSize:[22,22],iconAnchor:[11,11]})})
+      .addTo(camLayer).on('click',e=>{L.DomEvent.stopPropagation(e);openCam(c)});
+  });
+}
+
+// ---------- общие ----------
+function toast(t){toastEl.textContent=t;toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>toastEl.classList.remove('show'),2600)}
+function openModal(h){box.innerHTML=h;modal.hidden=false}
+function closeModal(){modal.hidden=true;clearInterval(window._clock)}
+modal.onclick=e=>{if(e.target===modal)closeModal()};
+function progress(cb){let p=0;const t=setInterval(()=>{p+=4;const b=$('#bar');if(b)b.style.width=p+'%';if(p>=100){clearInterval(t);cb()}},80)}
+const lbl=t=>L.divIcon({className:'',html:`<div class="lbl">${t}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
+const legend=`<div class="legend"><span><i style="background:#2ecc71"></i>бесплатно</span><span><i style="background:#f39c12"></i>платно</span><span><i style="background:#95a5a6"></i>приватно</span></div>`;
+function nowLocal(){const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+
+// ---------- режимы ----------
+let mode='route';
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+function setMode(m){
+  if(m==='about'){about.hidden=false;return}
+  about.hidden=true;mode=m;
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  if(m==='route'){clearAdd();renderRouteSheet()}else{reset();renderAddSheet()}
+}
+map.on('click',e=>{if(mode==='route')routeClick(e.latlng);else addClick(e.latlng)});
+
+// ---------- маршрут ----------
+let A=null,B=null,mA=null,mB=null,routeLine=null,routeCoords=[],found=null,hintText='Нажмите на карте точку А — откуда.';
+function setHint(t){hintText=t;if(mode==='route'&&!found)renderRouteSheet()}
+function reset(){
+  A=B=null;[mA,mB,routeLine].forEach(l=>l&&map.removeLayer(l));mA=mB=routeLine=null;
+  routeCoords=[];found=null;hintText='Нажмите на карте точку А — откуда.';drawCams();
+  if(mode==='route')renderRouteSheet();
+}
+function routeClick(ll){
+  if(!A||B){reset();A=ll;mA=L.marker(ll,{icon:lbl('А')}).addTo(map);setHint('Теперь нажмите точку Б — куда.')}
+  else{B=ll;mB=L.marker(ll,{icon:lbl('Б')}).addTo(map);setHint('Строю маршрут…');buildRoute()}
+}
+async function buildRoute(){
+  let coords=[[A.lat,A.lng],[B.lat,B.lng]];
+  try{
+    const ctl=new AbortController();setTimeout(()=>ctl.abort(),6000);
+    const r=await fetch(`https://router.project-osrm.org/route/v1/foot/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson`,{signal:ctl.signal});
+    const j=await r.json();
+    if(j.routes&&j.routes[0])coords=j.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);
+  }catch(e){}
+  routeCoords=coords;
+  routeLine=L.polyline(coords,{color:'#3ea6ff',weight:6,opacity:.9}).addTo(map);
+  map.fitBounds(routeLine.getBounds(),{padding:[40,40]});
+  findCams();
+}
+function xy(lat,lng){return [(lng-CENTER[1])*111320*Math.cos(CENTER[0]*Math.PI/180),(lat-CENTER[0])*111320]}
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;let t=l2?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(a[0]+t*dx-p[0],a[1]+t*dy-p[1])}
+function distToRoute(c){const p=xy(c.lat,c.lng);let m=1e9;for(let i=0;i<routeCoords.length-1;i++)m=Math.min(m,segDist(p,xy(...routeCoords[i]),xy(...routeCoords[i+1])));return m}
+function findCams(){
+  found=cams.map(c=>({c,d:distToRoute(c)})).filter(o=>o.d<=o.c.range).sort((a,b)=>a.d-b.d).map(o=>o.c);
+  drawCams(new Set(found.map(c=>c.id)));renderRouteSheet();
+}
+function item(c){return `<div class="item" onclick="openCam(byId(${c.id}))"><span class="dot" style="background:${COL[c.access]}"></span><div class="grow"><b>${c.name}</b><small>${ACC[c.access]}${c.access==='paid'?' · $'+c.price:''} · архив ${c.archive} дн · ★${c.rating}</small></div><span class="muted">›</span></div>`}
+function renderRouteSheet(){
+  if(!found){sheet.innerHTML=`<div class="grip"></div><h3>Какие камеры видели этот путь?</h3><p class="muted">${hintText}</p>${legend}`;return}
+  const paid=found.filter(c=>c.access==='paid'),sum=paid.reduce((s,c)=>s+c.price,0);
+  const free=found.filter(c=>c.access==='free').length,priv=found.filter(c=>c.access==='private').length;
+  sheet.innerHTML=`<div class="grip"></div>
+  <div class="row"><h3>Камер на маршруте: ${found.length}</h3><button class="link" onclick="reset()">Сбросить</button></div>
+  <div class="row gap"><input type="datetime-local" value="${nowLocal()}"><select><option>Лайв</option><option>Архив</option></select></div>
+  <p class="muted">Бесплатных: ${free} · Платных: ${paid.length} (на $${sum}) · Приватных: ${priv}</p>
+  ${found.length?'<button class="btn" onclick="glue()">🤖 Склеить видео по маршруту (ИИ)</button>':''}
+  <div class="list">${found.map(item).join('')||'<p class="muted">На этом пути камер пока нет. Попробуйте другой маршрут.</p>'}</div>`;
+}
+
+// ---------- карточка камеры ----------
+function openCam(c){
+  let a;
+  if(c.access==='free')a=`<button class="btn" onclick="watch(${c.id})">▶ Смотреть</button>`;
+  else if(c.access==='paid')a=`<button class="btn orange" onclick="buy(${c.id})">🔒 Купить фрагмент за $${c.price}</button>`;
+  else a=`<button class="btn gray" onclick="requestCam(${c.id})">✉ Запросить у владельца</button>`;
+  openModal(`<h3>${c.name}</h3><p class="muted">${ACC[c.access]} · архив до ${c.archive} дней · рейтинг ★${c.rating}<br>Обзор ${c.angle}°, дальность ~${c.range} м</p>${a}<button class="btn ghost" onclick="closeModal()">Закрыть</button>`);
+}
+function watch(id){
+  const c=byId(id);clearInterval(window._clock);
+  openModal(`<div class="video"><span class="live">● LIVE</span><span class="ts" id="ts"></span><div class="cap">${c.name}<br><small>демо-изображение</small></div></div><button class="btn ghost" onclick="closeModal()">Закрыть</button>`);
+  const tick=()=>{const e=$('#ts');if(e)e.textContent=new Date().toLocaleString('ru-RU')};tick();window._clock=setInterval(tick,1000);
+}
+function buy(id){
+  const c=byId(id);
+  openModal(`<h3>Оплата $${c.price}</h3><p class="muted">${c.name}<br>Владелец получит $${(c.price*0.8).toFixed(2)}, комиссия платформы 20%.</p><div class="bar"><i id="bar"></i></div><p class="muted" id="st">Обработка платежа (демо)…</p>`);
+  progress(()=>{$('#st').textContent='✅ Оплачено. Фрагмент отправлен вам, деньги зачислены владельцу на баланс.';box.insertAdjacentHTML('beforeend',`<button class="btn" onclick="watch(${id})">▶ Открыть фрагмент</button><button class="btn ghost" onclick="closeModal()">Закрыть</button>`)});
+}
+function requestCam(id){
+  openModal(`<h3>Запрос отправлен</h3><p class="muted">Владелец «${byId(id).name}» получит уведомление. Он может открыть доступ бесплатно, назначить цену или отказать.</p><button class="btn ghost" onclick="closeModal()">Понятно</button>`);
+}
+function glue(){
+  const open=found.filter(c=>c.access!=='private'),sum=found.filter(c=>c.access==='paid').reduce((s,c)=>s+c.price,0);
+  openModal(`<h3>🤖 Склейка видео по маршруту</h3><p class="muted">ИИ находит на каждой камере момент, когда по маршруту проходит человек или машина, и собирает один ролик по порядку движения.</p><div class="bar"><i id="bar"></i></div><p class="muted" id="st">Собираю фрагменты…</p>`);
+  progress(()=>{
+    $('#st').innerHTML=open.length?`✅ Готово (демо): ${open.length} фрагм., ролик ~${Math.max(1,Math.round(open.length*0.7))} мин.${sum?`<br>За платные камеры: $${sum}`:''}`:'На маршруте нет открытых камер. Можно отправить запрос владельцам приватных.';
+    box.insertAdjacentHTML('beforeend',(open.length?`<button class="btn" onclick="closeModal();toast('Демо: ролик готов к просмотру')">${sum?'Оплатить $'+sum+' и смотреть':'▶ Смотреть ролик'}</button>`:'')+`<button class="btn ghost" onclick="closeModal()">Закрыть</button>`);
+  });
+}
+
+// ---------- добавить камеру ----------
+let draft=null;const draftLayer=L.layerGroup().addTo(map);
+function clearAdd(){draft=null;drawDraft()}
+function addClick(ll){draft=draft?{...draft,lat:ll.lat,lng:ll.lng}:{lat:ll.lat,lng:ll.lng,dir:0,angle:90,range:50,access:'free',price:1,type:TYPES[1]};drawDraft();renderAddSheet()}
+function drawDraft(){draftLayer.clearLayers();if(!draft)return;L.polygon(sector(draft),{color:'#3ea6ff',weight:2,fillOpacity:.35,dashArray:'4 4'}).addTo(draftLayer);L.circleMarker([draft.lat,draft.lng],{radius:7,color:'#fff',fillColor:'#3ea6ff',fillOpacity:1}).addTo(draftLayer)}
+function setAcc(a){draft.access=a;renderAddSheet();drawDraft()}
+function renderAddSheet(){
+  if(!draft){sheet.innerHTML=`<div class="grip"></div><h3>Добавить свою камеру</h3><p class="muted">Нажмите на карте, где стоит камера. Потом поверните сектор обзора и выберите доступ.</p>${legend}`;return}
+  sheet.innerHTML=`<div class="grip"></div><h3>Новая камера</h3>
+  <label>Тип<select id="fType">${TYPES.map(t=>`<option ${t===draft.type?'selected':''}>${t}</option>`).join('')}</select></label>
+  <label>Направление: <b id="vDir">${draft.dir}°</b><input type="range" min="0" max="359" value="${draft.dir}" id="fDir"></label>
+  <label>Угол обзора: <b id="vAng">${draft.angle}°</b><input type="range" min="20" max="180" value="${draft.angle}" id="fAng"></label>
+  <label>Дальность: <b id="vRng">${draft.range} м</b><input type="range" min="10" max="150" value="${draft.range}" id="fRng"></label>
+  <div class="seg">${['free','paid','private'].map(a=>`<button class="${draft.access===a?'on':''}" onclick="setAcc('${a}')">${ACC[a]}</button>`).join('')}</div>
+  ${draft.access==='paid'?`<label>Цена фрагмента, $<input type="number" min="0.5" step="0.5" value="${draft.price}" id="fPrice"></label>`:''}
+  <button class="btn" onclick="saveCam()">Сохранить камеру</button>`;
+  const bind=(id,key,lab,suf)=>{const el=document.getElementById(id);el.oninput=()=>{draft[key]=+el.value;document.getElementById(lab).textContent=el.value+suf;drawDraft()}};
+  bind('fDir','dir','vDir','°');bind('fAng','angle','vAng','°');bind('fRng','range','vRng',' м');
+  $('#fType').onchange=e=>draft.type=e.target.value;
+  if($('#fPrice'))$('#fPrice').oninput=e=>draft.price=+e.target.value;
+}
+function saveCam(){
+  const id=cams.length+1;
+  cams.push({...draft,id,name:draft.type+' №'+id,rating:'5.0',archive:30,price:draft.access==='paid'?(draft.price||1):0});
+  draft=null;drawDraft();drawCams();renderAddSheet();toast('Камера добавлена на карту (демо)');
+}
+
+drawCams();renderRouteSheet();
+</script>
+</body>
+</html>
