@@ -58,6 +58,20 @@ label{display:block;margin:8px 0;color:var(--muted);font-size:13px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
 .card b{display:block;font-size:20px;color:var(--accent)}
+.addr{display:flex;align-items:center;gap:8px;margin-top:8px}
+.addr input{flex:1;font-size:16px}
+.tag{width:26px;height:26px;flex:none;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px}
+.tag.via{background:#5d6d7e}
+.sug{margin-left:34px;background:var(--panel2);border-radius:8px;overflow:hidden}
+.sug div{padding:9px 10px;border-top:1px solid var(--line);font-size:14px}
+.sug div:first-child{border-top:0}
+.rt{font-size:13px;color:var(--muted);margin:2px 0 6px}
+.video svg{position:absolute;inset:0;width:100%;height:100%;filter:saturate(.7) contrast(1.05)}
+.video.blur svg{filter:blur(7px) saturate(.6)}
+.lock{position:relative;z-index:2;background:rgba(0,0,0,.6);padding:8px 12px;border-radius:8px;color:#fff;font-size:14px}
+.nm{position:absolute;bottom:8px;left:10px;font-family:monospace;font-size:11px;color:#e6edf3;z-index:2;text-shadow:0 1px 2px #000}
+.ill{position:absolute;top:8px;right:10px;font-size:11px;color:#e6edf3;z-index:2;text-shadow:0 1px 2px #000}
+.video .live,.video .ts{z-index:2;text-shadow:0 1px 2px #000}
 </style>
 </head>
 <body>
@@ -175,29 +189,104 @@ function setMode(m){
 map.on('click',e=>{if(mode==='route')routeClick(e.latlng);else addClick(e.latlng)});
 
 // ---------- маршрут ----------
-let A=null,B=null,mA=null,mB=null,routeLine=null,routeCoords=[],found=null,hintText='Нажмите на карте точку А — откуда.';
+const HINT0='Впишите адреса или нажмите на карте точку А, затем Б.';
+let A=null,B=null,V=null,mA=null,mB=null,mV=null,routeLine=null,routeCoords=[],found=null,hintText=HINT0,routeTitle='';
+const form={from:'',via:'',to:''},picked={};
 function setHint(t){hintText=t;if(mode==='route'&&!found)renderRouteSheet()}
 function reset(){
-  A=B=null;[mA,mB,routeLine].forEach(l=>l&&map.removeLayer(l));mA=mB=routeLine=null;
-  routeCoords=[];found=null;hintText='Нажмите на карте точку А — откуда.';drawCams();
+  A=B=V=null;[mA,mB,mV,routeLine].forEach(l=>l&&map.removeLayer(l));mA=mB=mV=routeLine=null;
+  for(let i=cams.length-1;i>=0;i--)if(cams[i].gen)cams.splice(i,1);
+  routeCoords=[];found=null;routeTitle='';hintText=HINT0;drawCams();
   if(mode==='route')renderRouteSheet();
+}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+// ---------- поиск адресов (OpenStreetMap) ----------
+async function geocode(q){
+  const url='https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=ru&countrycodes=ru&viewbox=40.95,45.07,41.28,44.92&bounded=1&q='+encodeURIComponent(q);
+  const r=await fetch(url);const j=await r.json();
+  return j.map(x=>({name:x.display_name.split(', ').slice(0,3).join(', '),lat:+x.lat,lng:+x.lon}));
+}
+async function findAddr(q){
+  let res=await geocode(q);if(res.length)return res[0];
+  const s=q.replace(/[,\s]*\d+\s*[а-яa-z]?\s*$/i,'').trim();
+  if(s&&s!==q){await sleep(1100);res=await geocode(s);if(res.length)return res[0]}
+  return null;
+}
+let sugT=null;
+function bindAddr(k){
+  const el=document.getElementById('f-'+k),box=document.getElementById('s-'+k);
+  el.oninput=()=>{form[k]=el.value;clearTimeout(sugT);box.innerHTML='';
+    if(el.value.trim().length<3)return;
+    sugT=setTimeout(async()=>{try{const res=await geocode(el.value);
+      box.innerHTML=res.map((r,i)=>`<div data-i="${i}">${esc(r.name)}</div>`).join('')||'<div class="muted">Не найдено. Попробуйте «улица Мира 5»</div>';
+      box.querySelectorAll('[data-i]').forEach(d=>d.onclick=()=>{const r=res[+d.dataset.i];el.value=form[k]=r.name;picked[k]={...r,q:r.name};box.innerHTML=''});
+    }catch(e){}},700)};
+}
+async function routeByAddr(){
+  ['from','via','to'].forEach(k=>form[k]=document.getElementById('f-'+k).value.trim());
+  if(!form.from||!form.to){toast('Впишите, откуда и куда');return}
+  const btn=document.getElementById('goBtn');btn.disabled=true;btn.textContent='Ищу адреса…';
+  const res={};
+  try{
+    for(const k of ['from','via','to']){
+      if(!form[k])continue;
+      if(picked[k]&&picked[k].q===form[k])res[k]=picked[k];
+      else{res[k]=await findAddr(form[k]);await sleep(1100)}
+      if(!res[k]){toast('Не нашёл адрес: '+form[k]);btn.disabled=false;btn.textContent='Построить маршрут';return}
+    }
+  }catch(e){toast('Нет связи с поиском адресов, попробуйте ещё раз');btn.disabled=false;btn.textContent='Построить маршрут';return}
+  reset();
+  A=L.latLng(res.from.lat,res.from.lng);B=L.latLng(res.to.lat,res.to.lng);
+  mA=L.marker(A,{icon:lbl('А')}).addTo(map);mB=L.marker(B,{icon:lbl('Б')}).addTo(map);
+  if(res.via){V=L.latLng(res.via.lat,res.via.lng);mV=L.marker(V,{icon:lbl('•')}).addTo(map)}
+  routeTitle=[form.from,form.via,form.to].filter(Boolean).join(' → ');
+  buildRoute();
 }
 function routeClick(ll){
   if(!A||B){reset();A=ll;mA=L.marker(ll,{icon:lbl('А')}).addTo(map);setHint('Теперь нажмите точку Б — куда.')}
   else{B=ll;mB=L.marker(ll,{icon:lbl('Б')}).addTo(map);setHint('Строю маршрут…');buildRoute()}
 }
 async function buildRoute(){
-  let coords=[[A.lat,A.lng],[B.lat,B.lng]];
+  const pts=[A,V,B].filter(Boolean);
+  let coords=pts.map(p=>[p.lat,p.lng]);
   try{
-    const ctl=new AbortController();setTimeout(()=>ctl.abort(),6000);
-    const r=await fetch(`https://router.project-osrm.org/route/v1/foot/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson`,{signal:ctl.signal});
+    const ctl=new AbortController();setTimeout(()=>ctl.abort(),8000);
+    const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${pts.map(p=>p.lng+','+p.lat).join(';')}?overview=full&geometries=geojson`,{signal:ctl.signal});
     const j=await r.json();
     if(j.routes&&j.routes[0])coords=j.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);
   }catch(e){}
   routeCoords=coords;
   routeLine=L.polyline(coords,{color:'#3ea6ff',weight:6,opacity:.9}).addTo(map);
   map.fitBounds(routeLine.getBounds(),{padding:[40,40]});
+  spawnAlong(coords);
   findCams();
+}
+// демо: расставляем вымышленные камеры вдоль маршрута, чтобы показать, как это будет выглядеть
+function spawnAlong(coords){
+  let s=(Math.round(coords[0][0]*1e5)+Math.round(coords[0][1]*1e5))%2147483646+1;
+  const R=()=>{s=(s*16807)%2147483647;return (s-1)/2147483646};
+  const STEP=120;let acc=0,made=0;
+  for(let i=0;i<coords.length-1&&made<70;i++){
+    const a=xy(...coords[i]),b=xy(...coords[i+1]),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(!len)continue;
+    const brg=Math.atan2(b[0]-a[0],b[1]-a[1])*180/Math.PI;
+    let t=STEP-acc;
+    while(t<=len){
+      const f=t/len,lat=coords[i][0]+(coords[i+1][0]-coords[i][0])*f,lng=coords[i][1]+(coords[i+1][1]-coords[i][1])*f;
+      if(R()<0.7){
+        const side=R()<.5?90:-90,p=dest(lat,lng,brg+side,10+R()*14),r=R();
+        const access=r<0.45?'free':r<0.85?'paid':'private',type=TYPES[Math.floor(R()*TYPES.length)],id=cams.length+1;
+        cams.push({id,gen:true,type,name:type+' №'+id,lat:p[0],lng:p[1],dir:Math.round(brg+side+180+(R()-.5)*60+360)%360,
+          angle:70+Math.floor(R()*50),range:35+Math.floor(R()*35),access,price:access==='paid'?[1,1,2,3][Math.floor(R()*4)]:0,
+          rating:(4+R()).toFixed(1),archive:[7,30,90][Math.floor(R()*3)]});
+        made++;
+      }
+      t+=STEP;
+    }
+    acc=len-(t-STEP);
+  }
 }
 function xy(lat,lng){return [(lng-CENTER[1])*111320*Math.cos(CENTER[0]*Math.PI/180),(lat-CENTER[0])*111320]}
 function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;let t=l2?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(a[0]+t*dx-p[0],a[1]+t*dy-p[1])}
@@ -208,11 +297,19 @@ function findCams(){
 }
 function item(c){return `<div class="item" onclick="openCam(byId(${c.id}))"><span class="dot" style="background:${COL[c.access]}"></span><div class="grow"><b>${c.name}</b><small>${ACC[c.access]}${c.access==='paid'?' · $'+c.price:''} · архив ${c.archive} дн · ★${c.rating}</small></div><span class="muted">›</span></div>`}
 function renderRouteSheet(){
-  if(!found){sheet.innerHTML=`<div class="grip"></div><h3>Какие камеры видели этот путь?</h3><p class="muted">${hintText}</p>${legend}`;return}
+  if(!found){
+    sheet.innerHTML=`<div class="grip"></div><h3>Какие камеры видели этот путь?</h3>
+    <div class="addr"><span class="tag">А</span><input id="f-from" placeholder="Откуда: улица Тургенева 76" value="${esc(form.from)}" autocomplete="off"></div><div class="sug" id="s-from"></div>
+    <div class="addr"><span class="tag via">•</span><input id="f-via" placeholder="Через (необязательно)" value="${esc(form.via)}" autocomplete="off"></div><div class="sug" id="s-via"></div>
+    <div class="addr"><span class="tag">Б</span><input id="f-to" placeholder="Куда: улица Мира 5" value="${esc(form.to)}" autocomplete="off"></div><div class="sug" id="s-to"></div>
+    <button class="btn" id="goBtn" onclick="routeByAddr()">Построить маршрут</button>
+    <p class="muted">${hintText}</p>${legend}`;
+    ['from','via','to'].forEach(bindAddr);return}
   const paid=found.filter(c=>c.access==='paid'),sum=paid.reduce((s,c)=>s+c.price,0);
   const free=found.filter(c=>c.access==='free').length,priv=found.filter(c=>c.access==='private').length;
   sheet.innerHTML=`<div class="grip"></div>
-  <div class="row"><h3>Камер на маршруте: ${found.length}</h3><button class="link" onclick="reset()">Сбросить</button></div>
+  <div class="row"><h3>Камер на маршруте: ${found.length}</h3><button class="link" onclick="reset()">Новый маршрут</button></div>
+  ${routeTitle?`<div class="rt">${esc(routeTitle)}</div>`:''}
   <div class="row gap"><input type="datetime-local" value="${nowLocal()}"><select><option>Лайв</option><option>Архив</option></select></div>
   <p class="muted">Бесплатных: ${free} · Платных: ${paid.length} (на $${sum}) · Приватных: ${priv}</p>
   ${found.length?'<button class="btn" onclick="glue()">🤖 Склеить видео по маршруту (ИИ)</button>':''}
@@ -225,11 +322,52 @@ function openCam(c){
   if(c.access==='free')a=`<button class="btn" onclick="watch(${c.id})">▶ Смотреть</button>`;
   else if(c.access==='paid')a=`<button class="btn orange" onclick="buy(${c.id})">🔒 Купить фрагмент за $${c.price}</button>`;
   else a=`<button class="btn gray" onclick="requestCam(${c.id})">✉ Запросить у владельца</button>`;
-  openModal(`<h3>${c.name}</h3><p class="muted">${ACC[c.access]} · архив до ${c.archive} дней · рейтинг ★${c.rating}<br>Обзор ${c.angle}°, дальность ~${c.range} м</p>${a}<button class="btn ghost" onclick="closeModal()">Закрыть</button>`);
+  const pv=c.access==='free'
+    ?`<div class="video">${scene(c)}<span class="ill">иллюстрация</span><span class="nm">CAM-${String(c.id).padStart(3,'0')}</span></div>`
+    :`<div class="video blur">${scene(c)}<span class="lock">${c.access==='paid'?'🔒 Превью размыто — купите фрагмент':'🔒 Приватная камера'}</span></div>`;
+  openModal(`${pv}<h3>${c.name}</h3><p class="muted">${ACC[c.access]} · архив до ${c.archive} дней · рейтинг ★${c.rating}<br>Обзор ${c.angle}°, дальность ~${c.range} м</p>${a}<button class="btn ghost" onclick="closeModal()">Закрыть</button>`);
+}
+// ---------- картинки камер (рисованные иллюстрации) ----------
+function scene(c){
+  const t=c.type;let g='';
+  const sky='<rect width="320" height="180" fill="#a9c9e2"/>';
+  if(t==='Камера на калитку'){
+    g=sky+'<rect y="100" width="320" height="80" fill="#7d8f5c"/><path d="M128 180 L150 112 L172 112 L196 180Z" fill="#c2b291"/>';
+    for(let x=0;x<320;x+=13){if(x>=124&&x<196)continue;g+=`<rect x="${x}" y="52" width="10" height="64" fill="#8a5a33"/><path d="M${x} 52 l5 -7 l5 7Z" fill="#8a5a33"/>`}
+    g+='<rect x="124" y="44" width="72" height="72" fill="none" stroke="#3b2a1d" stroke-width="4"/>';
+    for(let x=128;x<194;x+=11)g+=`<rect x="${x}" y="48" width="9" height="66" fill="#a8693a"/>`;
+    g+='<line x1="126" y1="112" x2="194" y2="48" stroke="#3b2a1d" stroke-width="4"/><circle cx="186" cy="82" r="3.5" fill="#222"/><rect x="183" y="78" width="9" height="6" fill="#d4af37"/>';
+  }else if(t==='Камера на улицу'){
+    g=sky+'<rect y="96" width="320" height="84" fill="#8a9a6a"/>';
+    [[10,40,'#d9c7a7'],[70,30,'#c9a68a'],[230,36,'#d8d0bf'],[280,30,'#bfa48c']].forEach(([x,w,f])=>g+=`<rect x="${x}" y="62" width="${w*1.2}" height="38" fill="${f}"/><path d="M${x-4} 62 L${x+w*.6} 42 L${x+w*1.2+4} 62Z" fill="#8b3a2e"/><rect x="${x+8}" y="72" width="10" height="10" fill="#6d8fa8"/>`);
+    g+='<path d="M0 180 L140 100 L180 100 L320 180Z" fill="#5c6166"/>';
+    for(let i=0;i<5;i++){const y=106+i*16,h=6+i*2;g+=`<rect x="${159-i}" y="${y}" width="${2+i*.8}" height="${h}" fill="#e8e8e8"/>`}
+    g+='<circle cx="40" cy="92" r="16" fill="#4f7a3a"/><rect x="38" y="100" width="4" height="16" fill="#5b3d22"/><circle cx="290" cy="90" r="14" fill="#4f7a3a"/><rect x="230" y="128" width="40" height="18" rx="4" fill="#a33"/><rect x="236" y="120" width="28" height="12" rx="3" fill="#922"/>';
+  }else if(t==='Камера у подъезда'){
+    g='<rect width="320" height="180" fill="#cdbba2"/>';
+    for(let y=0;y<180;y+=12)g+=`<line x1="0" y1="${y}" x2="320" y2="${y}" stroke="#b9a68c" stroke-width="1"/>`;
+    g+='<rect x="100" y="22" width="120" height="10" fill="#6b6b6b"/><rect x="128" y="40" width="64" height="110" fill="#5a4636"/><rect x="134" y="46" width="52" height="40" fill="#7b8c99"/><rect x="180" y="96" width="5" height="16" fill="#ccc"/><rect x="198" y="80" width="12" height="18" rx="2" fill="#333"/>';
+    g+='<rect x="96" y="150" width="128" height="10" fill="#9a9a9a"/><rect x="86" y="160" width="148" height="20" fill="#8a8a8a"/><rect x="20" y="138" width="56" height="6" fill="#6b4a2e"/><rect x="24" y="144" width="4" height="14" fill="#444"/><rect x="68" y="144" width="4" height="14" fill="#444"/><text x="160" y="16" text-anchor="middle" font-size="11" fill="#333" font-family="sans-serif">Подъезд 2 · кв. 37–72</text>';
+  }else if(t==='Домофон'){
+    g='<rect width="320" height="180" fill="#2d3338"/><rect x="40" y="0" width="240" height="180" fill="#6f7d88"/><rect x="40" y="0" width="240" height="180" fill="none" stroke="#4d5861" stroke-width="10"/><rect x="58" y="20" width="204" height="70" fill="#8796a1"/><rect x="226" y="98" width="10" height="40" rx="3" fill="#bfc7cd"/>';
+    g+='<rect x="96" y="104" width="60" height="70" rx="4" fill="#1f2326"/>';
+    for(let r=0;r<3;r++)for(let k=0;k<3;k++)g+=`<circle cx="${110+k*16}" cy="${122+r*16}" r="5" fill="#9aa4ab"/>`;
+    g+='<rect x="102" y="108" width="48" height="8" fill="#3c8f5a"/>';
+  }else if(t==='Видеорегистратор'){
+    g=sky+'<rect y="92" width="320" height="88" fill="#7e8f5e"/><path d="M40 180 L156 92 L164 92 L280 180Z" fill="#55595e"/>';
+    for(let i=0;i<5;i++){const k=i/5,y=96+k*k*80,h=3+k*14;g+=`<rect x="${159-k*3}" y="${y}" width="${2+k*6}" height="${h}" fill="#f0f0f0"/>`}
+    g+='<rect x="146" y="104" width="22" height="12" rx="2" fill="#2f4a6b"/><rect x="148" y="112" width="4" height="3" fill="#e33"/><rect x="162" y="112" width="4" height="3" fill="#e33"/>';
+    g+='<rect x="0" y="0" width="320" height="10" fill="#111"/><ellipse cx="160" cy="200" rx="210" ry="40" fill="#1d2a36"/><text x="12" y="172" font-size="11" fill="#fff" font-family="monospace">62 км/ч</text>';
+  }else{
+    g='<rect width="320" height="180" fill="#d7d1c4"/><rect x="0" y="18" width="320" height="30" fill="#b3261e"/><text x="160" y="40" text-anchor="middle" font-size="18" font-weight="700" fill="#fff" font-family="sans-serif">ПРОДУКТЫ 24</text>';
+    g+='<rect x="18" y="58" width="110" height="80" fill="#9fc2d8"/><rect x="192" y="58" width="110" height="80" fill="#9fc2d8"/><rect x="138" y="58" width="44" height="92" fill="#4a5a66"/><rect x="0" y="150" width="320" height="30" fill="#9b9b9b"/>';
+    for(let x=28;x<120;x+=18)g+=`<rect x="${x}" y="100" width="12" height="30" fill="#e0b84a"/>`;
+  }
+  return `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="vg" cx="50%" cy="50%" r="75%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".55"/></radialGradient></defs>${g}<rect width="320" height="180" fill="url(#vg)"/></svg>`;
 }
 function watch(id){
   const c=byId(id);clearInterval(window._clock);
-  openModal(`<div class="video"><span class="live">● LIVE</span><span class="ts" id="ts"></span><div class="cap">${c.name}<br><small>демо-изображение</small></div></div><button class="btn ghost" onclick="closeModal()">Закрыть</button>`);
+  openModal(`<div class="video">${scene(c)}<span class="live">● LIVE</span><span class="ill">иллюстрация</span><span class="nm">CAM-${String(c.id).padStart(3,'0')}</span><span class="ts" id="ts"></span></div><h3>${c.name}</h3><button class="btn ghost" onclick="closeModal()">Закрыть</button>`);
   const tick=()=>{const e=$('#ts');if(e)e.textContent=new Date().toLocaleString('ru-RU')};tick();window._clock=setInterval(tick,1000);
 }
 function buy(id){
